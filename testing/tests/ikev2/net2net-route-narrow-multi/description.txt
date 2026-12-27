@@ -1,0 +1,16 @@
+A trap policy on gateway <b>sun</b> will trigger SAs to gateway <b>moon</b>
+that connect the subnets behind the two gateways. In contrast to the
+<b>net2net-route-narrow</b> scenario, gateway <b>sun</b> does not propose a common
+supernet but both subnets behind gateway <b>moon</b>, exactly as they are configured
+there in two separate child configs. Based on the received traffic selector from
+the triggering packet, which is proposed first, gateway <b>moon</b> has to select
+the config that covers the packet even though the other config matches one of the
+proposed subnets exactly too.
+<p/>
+A ping issued by client <b>bob</b> behind gateway <b>sun</b> to <b>venus</b>, which
+is located in the subnet that is proposed last, followed by one to <b>alice</b>
+trigger the trap policy and lead to the automatic establishment of the
+subnet-to-subnet tunnels.
+<p/>
+The updown script automatically inserts iptables-based firewall rules
+that let pass the tunneled traffic.
