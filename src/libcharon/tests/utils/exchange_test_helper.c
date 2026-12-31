@@ -197,6 +197,11 @@ static peer_cfg_t *create_peer_cfg(bool initiator,
 		.keyingtries = 1,
 	};
 
+	if (conf)
+	{
+		peer.options = initiator ? conf->initiator.options
+								 : conf->responder.options;
+	}
 	peer_cfg = peer_cfg_create(initiator ? "init" : "resp",
 							   create_ike_cfg(initiator, conf), &peer);
 	add_auth_cfg(peer_cfg, initiator, TRUE, conf);

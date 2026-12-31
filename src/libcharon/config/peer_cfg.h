@@ -415,6 +415,10 @@ enum peer_cfg_option_t {
 
 	/** Require a PPK (otherwise, it's optional) */
 	OPT_PPK_REQUIRED = (1<<3),
+
+	/** Prefer child configs that cover the first proposed traffic selectors,
+	 * i.e. those of the packet that triggered the negotiation */
+	OPT_TS_SELECTOR = (1<<4),
 };
 
 /**

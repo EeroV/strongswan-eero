@@ -114,6 +114,8 @@ struct exchange_test_sa_conf_t {
 		childless_t childless;
 		/** Use EAP authentication */
 		bool eap;
+		/** Options for the peer config */
+		peer_cfg_option_t options;
 	} initiator, responder;
 };
 

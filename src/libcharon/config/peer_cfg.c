@@ -389,7 +389,8 @@ METHOD(peer_cfg_t, create_child_cfg_enumerator, enumerator_t*,
 
 /**
  * Check how good a list of TS matches a given child config, also returns
- * whether the first supplied TS is completely covered by the config
+ * whether the first supplied TS is completely covered by the config.  If the
+ * latter is not requested, a matching label counts even if none of the TS match
  */
 static u_int get_ts_match(child_cfg_t *cfg, bool local,
 						  linked_list_t *sup_list, linked_list_t *hosts,
@@ -402,7 +403,10 @@ static u_int get_ts_match(child_cfg_t *cfg, bool local,
 	u_int match = 0, label_match = 0, round;
 	bool exact = FALSE, first = TRUE;
 
-	*first_covered = FALSE;
+	if (first_covered)
+	{
+		*first_covered = FALSE;
+	}
 
 	if (cfg->select_label(cfg, sup_labels, TRUE, &label, &exact))
 	{
@@ -428,7 +432,8 @@ static u_int get_ts_match(child_cfg_t *cfg, bool local,
 		cfg_enum = cfg_list->create_enumerator(cfg_list);
 		while (cfg_enum->enumerate(cfg_enum, &cfg_ts))
 		{
-			if (first && sup_ts->is_contained_in(sup_ts, cfg_ts))
+			if (first_covered && first &&
+				sup_ts->is_contained_in(sup_ts, cfg_ts))
 			{
 				*first_covered = TRUE;
 			}
@@ -454,8 +459,11 @@ static u_int get_ts_match(child_cfg_t *cfg, bool local,
 
 	cfg_list->destroy_offset(cfg_list, offsetof(traffic_selector_t, destroy));
 
-	/* a matching label is irrelevant if none of the TS match */
-	return match ? match + label_match : 0;
+	if (first_covered && !match)
+	{	/* a matching label is irrelevant if none of the TS match */
+		return 0;
+	}
+	return match + label_match;
 }
 
 METHOD(peer_cfg_t, select_child_cfg, child_cfg_t*,
@@ -466,7 +474,7 @@ METHOD(peer_cfg_t, select_child_cfg, child_cfg_t*,
 	child_cfg_t *current, *found = NULL;
 	enumerator_t *enumerator;
 	u_int best = 0, best_covers = 0;
-	bool my_multiple, other_multiple;
+	bool enabled, my_multiple, other_multiple;
 
 	/* if possible, the narrowed TS have to include the first TSi/TSr (RFC 7296,
 	 * section 2.9), which may be those of the packet that triggered the
@@ -477,7 +485,9 @@ METHOD(peer_cfg_t, select_child_cfg, child_cfg_t*,
 	 * a virtual IP assigned) or a single TS that just has to get narrowed.
 	 * The local side, i.e. the packet's destination, takes precedence as the
 	 * SA is useless for the packet if that's not covered, while the source
-	 * address might change (e.g. to the assigned virtual IP) */
+	 * address might change (e.g. to the assigned virtual IP).
+	 * If this isn't enabled, only the rating of all the TS is considered */
+	enabled = has_option(this, OPT_TS_SELECTOR);
 	my_multiple = my_ts->get_count(my_ts) > 1;
 	other_multiple = other_ts->get_count(other_ts) > 1;
 
@@ -486,16 +496,17 @@ METHOD(peer_cfg_t, select_child_cfg, child_cfg_t*,
 	while (enumerator->enumerate(enumerator, &current))
 	{
 		u_int my_prio, other_prio, covers = 0;
-		bool my_covered, other_covered;
+		bool my_covered = FALSE, other_covered = FALSE;
 
 		my_prio = get_ts_match(current, TRUE, my_ts, my_hosts, my_labels,
-							   &my_covered);
+							   enabled ? &my_covered : NULL);
 		if (!my_prio)
 		{
 			continue;
 		}
 		other_prio = get_ts_match(current, FALSE, other_ts, other_hosts,
-								  other_labels, &other_covered);
+								  other_labels,
+								  enabled ? &other_covered : NULL);
 		if (other_prio)
 		{
 			if (my_multiple || other_multiple)

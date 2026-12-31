@@ -267,27 +267,35 @@ static child_cfg_t *create_packet_ts_cfgs(ike_sa_t *responder)
  * In the second half of the iterations, the source address of the packet is
  * not acceptable for the responder (like the address of a peer that gets a
  * virtual IP assigned), the destination has to be covered anyway.
+ *
+ * All of this is repeated with the option disabled, in which case the config
+ * for the first subnet is always selected as it has the highest rating.
  */
 START_TEST(test_packet_ts)
 {
+	exchange_test_sa_conf_t conf = {};
 	child_init_args_t args = {};
 	enumerator_t *enumerator;
 	traffic_selector_t *local, *remote;
 	child_cfg_t *all;
 	child_sa_t *child_sa;
 	ike_sa_t *a, *b;
-	bool covered = FALSE, other_src = _i >= countof(packet_ts_data);
-	int i;
+	bool covered = FALSE, enabled, other_src;
+	int i, count = countof(packet_ts_data);
+
+	enabled = _i < 2 * count;
+	other_src = (_i / count) % 2;
+	i = _i % count;
+	conf.responder.options = enabled ? OPT_TS_SELECTOR : 0;
 
 	exchange_test_helper->establish_sa(exchange_test_helper,
-									   &a, &b, NULL);
+									   &a, &b, &conf);
 
 	all = create_packet_ts_cfgs(b);
 
 	args.src = traffic_selector_create_from_cidr(
 								other_src ? "10.9.0.1/32" : "127.0.0.1/32",
 								IPPROTO_ICMP, 0, 65535);
-	i = _i % countof(packet_ts_data);
 	args.dst = traffic_selector_create_from_cidr(packet_ts_data[i].packet,
 												 IPPROTO_ICMP, 0, 65535);
 	call_ikesa(a, initiate, all, &args);
@@ -317,7 +325,7 @@ START_TEST(test_packet_ts)
 				   args.dst->is_contained_in(args.dst, remote);
 	}
 	enumerator->destroy(enumerator);
-	ck_assert(covered);
+	ck_assert(covered == (enabled || i == 0));
 
 	args.src->destroy(args.src);
 	args.dst->destroy(args.dst);
@@ -369,6 +377,11 @@ static int count_covering_sas(ike_sa_t *ike_sa, child_init_args_t *args)
  */
 START_TEST(test_packet_ts_multiple)
 {
+	exchange_test_sa_conf_t conf = {
+		.responder = {
+			.options = OPT_TS_SELECTOR,
+		},
+	};
 	child_init_args_t args = {};
 	linked_list_t *local, *remote, *hosts;
 	child_cfg_t *all;
@@ -379,7 +392,7 @@ START_TEST(test_packet_ts_multiple)
 	int i, idx, count = countof(packet_ts_data);
 
 	exchange_test_helper->establish_sa(exchange_test_helper,
-									   &a, &b, NULL);
+									   &a, &b, &conf);
 
 	all = create_packet_ts_cfgs(b);
 
@@ -590,7 +603,7 @@ Suite *child_create_suite_create()
 	suite_add_tcase(s, tc);
 
 	tc = tcase_create("packet selectors");
-	tcase_add_loop_test(tc, test_packet_ts, 0, 2 * countof(packet_ts_data));
+	tcase_add_loop_test(tc, test_packet_ts, 0, 4 * countof(packet_ts_data));
 	tcase_add_loop_test(tc, test_packet_ts_multiple, 0,
 						countof(packet_ts_data));
 	suite_add_tcase(s, tc);

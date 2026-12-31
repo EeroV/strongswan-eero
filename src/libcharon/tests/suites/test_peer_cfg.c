@@ -37,9 +37,11 @@ static ike_cfg_t *create_ike_cfg()
 /**
  * Create a simple peer config
  */
-static peer_cfg_t *create_peer_cfg()
+static peer_cfg_t *create_peer_cfg(peer_cfg_option_t options)
 {
-	peer_cfg_create_t peer = {};
+	peer_cfg_create_t peer = {
+		.options = options,
+	};
 
 	return peer_cfg_create("peer", create_ike_cfg(), &peer);
 }
@@ -48,8 +50,8 @@ static peer_cfg_t *peer_a, *peer_b;
 
 START_SETUP(setup_replace)
 {
-	peer_a = create_peer_cfg();
-	peer_b = create_peer_cfg();
+	peer_a = create_peer_cfg(0);
+	peer_b = create_peer_cfg(0);
 }
 END_SETUP
 
@@ -232,8 +234,11 @@ static struct {
 	char *local;
 	char *remote;
 	char *label;
-	/** name of the expected config, NULL if none should get selected */
+	/** name of the expected config if OPT_TS_SELECTOR is enabled, NULL if none
+	 * should get selected */
 	char *expected;
+	/** the same if it's disabled, i.e. if only the rating of all TS counts */
+	char *disabled;
 	/** ...unless this is set */
 	bool ordered;
 } select_data[] = {
@@ -242,145 +247,147 @@ static struct {
 	   { "b", "10.2.0.0/24", "10.9.0.1/32" },
 	   { "c", "10.3.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "b" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "b", "a" },
 	{ {{ "a", "10.1.0.0/24", "10.9.0.1/32" },
 	   { "b", "10.2.0.0/24", "10.9.0.1/32" },
 	   { "c", "10.3.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.3.0.5/32, 10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "c" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "c", "a" },
 	{ {{ "a", "fd00:1::/64", "fd00:9::1/128" },
 	   { "b", "fd00:2::/64", "fd00:9::1/128" }},
 	  "fd00:2::5/128, fd00:1::/64, fd00:2::/64",
-	  "fd00:9::1/128, fd00:9::1/128", NULL, "b" },
+	  "fd00:9::1/128, fd00:9::1/128", NULL, "b", "a" },
 	/* the configs may also only differ in regards to the protocol... */
 	{ {{ "icmp", "icmp:10.1.0.0/24", "10.9.0.1/32" },
 	   { "ssh", "tcp/22:10.1.0.0/24", "10.9.0.1/32" }},
 	  "tcp/22:10.1.0.5/32, icmp:10.1.0.0/24, tcp/22:10.1.0.0/24",
-	  "tcp/50000:10.9.0.1/32, 10.9.0.1/32", NULL, "ssh" },
+	  "tcp/50000:10.9.0.1/32, 10.9.0.1/32", NULL, "ssh", "icmp" },
 	/* ...or the port */
 	{ {{ "https", "tcp/443:10.1.0.0/24", "10.9.0.1/32" },
 	   { "ssh", "tcp/22:10.1.0.0/24", "10.9.0.1/32" }},
 	  "tcp/22:10.1.0.5/32, tcp/443:10.1.0.0/24, tcp/22:10.1.0.0/24",
-	  "tcp/50000:10.9.0.1/32, 10.9.0.1/32", NULL, "ssh" },
+	  "tcp/50000:10.9.0.1/32, 10.9.0.1/32", NULL, "ssh", "https" },
 	/* the packet may be covered by any TS of a config, not only the first */
 	{ {{ "a", "10.1.0.0/24", "10.9.0.1/32" },
 	   { "nets", "10.4.0.0/24, 10.3.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.3.0.5/32, 10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "nets" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "nets", "a" },
 	/* without exact matches, the overlap with the packet's TS decides */
 	{ {{ "a", "10.1.0.0/28", "10.9.0.0/16" },
 	   { "b", "10.1.0.16/28", "10.9.0.0/16" }},
 	  "icmp:10.1.0.20/32, 10.1.0.0/16", "icmp:10.9.0.1/32, 10.9.0.0/16", NULL,
-	  "b" },
+	  "b", "b" },
 	/* only the config that matches the other TS worst covers the packet */
 	{ {{ "a", "10.1.0.0/24", "10.9.0.1/32" },
 	   { "wide", "10.0.0.0/8", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "wide" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "wide", "a" },
 	/* if multiple configs cover it, the one that matches the other TS better */
 	{ {{ "exact", "10.2.0.0/24", "10.9.0.1/32" },
 	   { "wide", "10.0.0.0/8", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "exact" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", NULL, "exact", "exact" },
 	/* a config that covers both sides is preferred over one that covers one */
 	{ {{ "local", "10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24, 10.4.0.0/24",
 		 "10.9.0.2/32" },
 	   { "both", "10.2.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24, 10.4.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.0/24", NULL, "both" },
+	  "icmp:10.9.0.1/32, 10.9.0.0/24", NULL, "both", "local" },
 	/* the first TS of one side might not be acceptable for any config, e.g. if
 	 * it's the address of a peer that gets a virtual IP assigned */
 	{ {{ "a", "10.1.0.0/24", "10.3.0.1/32" },
 	   { "b", "10.2.0.0/24", "10.3.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24",
-	  "icmp:192.168.0.100/32, 0.0.0.0/0", NULL, "b" },
+	  "icmp:192.168.0.100/32, 0.0.0.0/0", NULL, "b", "a" },
 	/* even if a config for another subnet covers that address, covering the
 	 * packet's destination takes precedence */
 	{ {{ "src", "10.1.0.0/24", "192.168.0.0/16" },
 	   { "dst", "10.2.0.0/24", "10.3.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24",
-	  "icmp:192.168.0.100/32, 0.0.0.0/0", NULL, "dst" },
+	  "icmp:192.168.0.100/32, 0.0.0.0/0", NULL, "dst", "src" },
 	/* or only a single TS is proposed for it, which may just get narrowed */
 	{ {{ "a", "10.1.0.0/24", "10.9.0.1/32" },
 	   { "b", "10.2.0.0/24", "10.9.0.1/32" },
 	   { "c", "10.3.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24",
-	  "10.9.0.0/24", NULL, "b" },
+	  "10.9.0.0/24", NULL, "b", "a" },
 	/* two TS on one side are enough for the first to be from a packet */
 	{ {{ "a", "10.1.0.0/24", "10.9.0.1/32" },
 	   { "b", "10.2.0.0/24", "10.9.0.1/32" }},
-	  "icmp:10.2.0.5/32, 10.1.0.0/24", "10.9.0.1/32", NULL, "b" },
+	  "icmp:10.2.0.5/32, 10.1.0.0/24", "10.9.0.1/32", NULL, "b", "a" },
 	{ {{ "a", "10.9.0.1/32", "10.1.0.0/24" },
 	   { "b", "10.9.0.1/32", "10.2.0.0/24" }},
-	  "10.9.0.1/32", "icmp:10.2.0.5/32, 10.1.0.0/24", NULL, "b" },
+	  "10.9.0.1/32", "icmp:10.2.0.5/32, 10.1.0.0/24", NULL, "b", "a" },
 	/* covering a single TS doesn't count if the other side isn't covered */
 	{ {{ "a", "10.9.0.0/24", "10.1.0.0/24" },
 	   { "b", "10.9.0.1/32", "10.2.0.0/24" }},
 	  "10.9.0.0/24", "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24", NULL,
-	  "b" },
+	  "b", "a" },
 	{ {{ "a", "10.1.0.0/24", "10.9.0.0/24" },
 	   { "b", "10.2.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24", "10.9.0.0/24", NULL,
-	  "b" },
+	  "b", "a" },
 	/* the same if no config covers the first TS of the side with multiple TS */
 	{ {{ "single", "10.1.0.0/24", "10.9.0.0/24" },
 	   { "nets", "10.1.0.0/24, 10.2.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.3.0.5/32, 10.1.0.0/24, 10.2.0.0/24", "10.9.0.0/24", NULL,
-	  "nets" },
+	  "nets", "nets" },
 	/* but a config that also covers that single TS is still preferred */
 	{ {{ "local", "10.1.0.0/24, 10.2.0.0/24", "10.9.0.1/32" },
 	   { "both", "10.0.0.0/8", "10.9.0.0/24" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24", "10.9.0.0/24", NULL,
-	  "both" },
+	  "both", "local" },
 	/* if no config covers the first TS on any side, only the rating counts */
 	{ {{ "nets", "10.1.0.0/24, 10.2.0.0/24", "10.9.0.1/32" },
 	   { "other", "10.4.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.3.0.5/32, 10.1.0.0/24, 10.2.0.0/24, 10.4.0.0/24",
-	  "icmp:10.9.0.2/32, 10.9.0.0/24", NULL, "nets" },
+	  "icmp:10.9.0.2/32, 10.9.0.0/24", NULL, "nets", "nets" },
 	/* which is higher for matches of earlier TS */
 	{ {{ "a", "10.1.0.0/24", "10.9.0.1/32" },
 	   { "b", "10.2.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.3.0.5/32, 10.1.0.0/24, 10.2.0.0/24", "10.9.0.1/32", NULL,
-	  "a" },
+	  "a", "a" },
 	/* the first TS doesn't have to be from a packet, it can also be a range */
 	{ {{ "nets", "10.1.1.0/24, 10.2.0.0/24", "10.9.0.1/32" },
 	   { "wide", "10.1.0.0/16", "10.9.0.1/32" }},
-	  "10.1.0.0/16, 10.2.0.0/24, 10.1.1.0/24", "10.9.0.1/32", NULL, "wide" },
+	  "10.1.0.0/16, 10.2.0.0/24, 10.1.1.0/24", "10.9.0.1/32", NULL,
+	  "wide", "nets" },
 	/* or just the first of several subnets, no matter how many others match */
 	{ {{ "first", "10.1.0.0/24", "10.9.0.0/24" },
 	   { "rest", "10.2.0.0/24, 10.3.0.0/24, 10.4.0.0/24", "10.9.0.0/24" }},
 	  "10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24, 10.4.0.0/24", "10.9.0.0/24",
-	  NULL, "first" },
+	  NULL, "first", "rest" },
 	/* or everything, many partial matches don't outweigh that either */
 	{ {{ "split", "10.1.0.0/24, 10.2.0.0/24, 10.3.0.0/24, 10.4.0.0/24, "
 		 "10.5.0.0/24, 10.6.0.0/24", "10.9.0.1/32" },
 	   { "full", "0.0.0.0/0", "10.9.0.1/32" }},
-	  "0.0.0.0/0, ::/0", "0.0.0.0/0, ::/0", NULL, "full" },
+	  "0.0.0.0/0, ::/0", "0.0.0.0/0, ::/0", NULL, "full", "split" },
 	/* with single TS, the first of two configs with the same rating is used */
 	{ {{ "specific", "10.1.0.0/16", "10.9.0.1/32" },
 	   { "any", "0.0.0.0/0", "0.0.0.0/0" }},
-	  "0.0.0.0/0", "10.9.0.1/32", NULL, "specific", TRUE },
+	  "0.0.0.0/0", "10.9.0.1/32", NULL, "specific", "specific", TRUE },
 	/* configs without matching label are ignored even if they cover it */
 	{ {{ "x-a", "10.1.0.0/24", "10.9.0.1/32", "x" },
 	   { "x-b", "10.2.0.0/24", "10.9.0.1/32", "x" },
 	   { "none-b", "10.2.0.0/24", "10.9.0.1/32" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", "x", "x-b" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", "x", "x-b", "x-a" },
 	{ {{ "x-b", "10.2.0.0/24", "10.9.0.1/32", "x" },
 	   { "y-a", "10.1.0.0/24", "10.9.0.1/32", "y" }},
 	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24",
-	  "icmp:10.9.0.1/32, 10.9.0.1/32", "y", "y-a" },
+	  "icmp:10.9.0.1/32, 10.9.0.1/32", "y", "y-a", "y-a" },
 	/* a matching label doesn't help if the TS on one side don't match at all */
 	{ {{ "x-a", "10.1.0.0/24", "10.9.0.1/32", "x" },
 	   { "x-b", "10.2.0.0/24", "10.8.0.1/32", "x" }},
-	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24", "10.9.0.1/32", "x", "x-a" },
+	  "icmp:10.2.0.5/32, 10.1.0.0/24, 10.2.0.0/24", "10.9.0.1/32", "x",
+	  "x-a", "x-a" },
 	{ {{ "x-b", "10.2.0.0/24", "10.8.0.1/32", "x" }},
-	  "10.2.0.0/24", "10.9.0.1/32", "x", NULL },
+	  "10.2.0.0/24", "10.9.0.1/32", "x", NULL, "x-b" },
 	{ {{ "x-b", "10.2.0.0/24", "10.9.0.1/32", "x" }},
-	  "10.1.0.0/24", "10.9.0.1/32", "x", NULL },
+	  "10.1.0.0/24", "10.9.0.1/32", "x", NULL, "x-b" },
 	/* nor do matching TS if the label doesn't match */
 	{ {{ "x-b", "10.2.0.0/24", "10.9.0.1/32", "x" }},
-	  "10.2.0.0/24", "10.9.0.1/32", "y", NULL },
+	  "10.2.0.0/24", "10.9.0.1/32", "y", NULL, NULL },
 };
 
 /**
@@ -464,7 +471,13 @@ START_TEST(test_select_child_cfg)
 	linked_list_t *local, *remote, *hosts, *labels;
 	peer_cfg_t *peer_cfg;
 	child_cfg_t *cfg;
-	int i, reverse, count = countof(select_data[_i].cfgs);
+	int i, reverse, count = countof(select_data[0].cfgs);
+	bool enabled = _i < countof(select_data);
+	char *expected;
+
+	/* the same data is used with the option disabled in the second half */
+	_i %= countof(select_data);
+	expected = enabled ? select_data[_i].expected : select_data[_i].disabled;
 
 	local = parse_ts(select_data[_i].local);
 	remote = parse_ts(select_data[_i].remote);
@@ -478,17 +491,17 @@ START_TEST(test_select_child_cfg)
 
 	for (reverse = 0; reverse < (select_data[_i].ordered ? 1 : 2); reverse++)
 	{
-		peer_cfg = create_peer_cfg();
+		peer_cfg = create_peer_cfg(enabled ? OPT_TS_SELECTOR : 0);
 		for (i = 0; i < count; i++)
 		{
 			add_select_cfg(peer_cfg, _i, reverse ? count - 1 - i : i);
 		}
 		cfg = peer_cfg->select_child_cfg(peer_cfg, local, remote, hosts, hosts,
 										 labels, labels);
-		if (select_data[_i].expected)
+		if (expected)
 		{
 			ck_assert(cfg);
-			ck_assert_str_eq(select_data[_i].expected, cfg->get_name(cfg));
+			ck_assert_str_eq(expected, cfg->get_name(cfg));
 			cfg->destroy(cfg);
 		}
 		else
@@ -502,6 +515,26 @@ START_TEST(test_select_child_cfg)
 	remote->destroy_offset(remote, offsetof(traffic_selector_t, destroy));
 	labels->destroy_offset(labels, offsetof(sec_label_t, destroy));
 	hosts->destroy(hosts);
+}
+END_TEST
+
+START_TEST(test_ts_selector_option)
+{
+	peer_cfg_t *enabled, *disabled, *other;
+
+	enabled = create_peer_cfg(OPT_TS_SELECTOR);
+	disabled = create_peer_cfg(0);
+	other = create_peer_cfg(OPT_TS_SELECTOR);
+
+	ck_assert(enabled->has_option(enabled, OPT_TS_SELECTOR));
+	ck_assert(!disabled->has_option(disabled, OPT_TS_SELECTOR));
+	/* child configs must not get merged if the option is different */
+	ck_assert(!enabled->equals(enabled, disabled));
+	ck_assert(enabled->equals(enabled, other));
+
+	enabled->destroy(enabled);
+	disabled->destroy(disabled);
+	other->destroy(other);
 }
 END_TEST
 
@@ -522,7 +555,8 @@ Suite *peer_cfg_suite_create()
 	suite_add_tcase(s, tc);
 
 	tc = tcase_create("select_child_cfg");
-	tcase_add_loop_test(tc, test_select_child_cfg, 0, countof(select_data));
+	tcase_add_loop_test(tc, test_select_child_cfg, 0, 2 * countof(select_data));
+	tcase_add_test(tc, test_ts_selector_option);
 	suite_add_tcase(s, tc);
 
 	return s;
