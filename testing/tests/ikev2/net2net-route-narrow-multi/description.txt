@@ -5,7 +5,8 @@ supernet but both subnets behind gateway <b>moon</b>, exactly as they are config
 there in two separate child configs. Based on the received traffic selector from
 the triggering packet, which is proposed first, gateway <b>moon</b> has to select
 the config that covers the packet even though the other config matches one of the
-proposed subnets exactly too.
+proposed subnets exactly too. This is enabled with <b>enable_ts_selector</b> in
+<b>swanctl.conf</b>.
 <p/>
 A ping issued by client <b>bob</b> behind gateway <b>sun</b> to <b>venus</b>, which
 is located in the subnet that is proposed last, followed by one to <b>alice</b>

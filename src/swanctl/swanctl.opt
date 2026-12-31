@@ -143,6 +143,24 @@ connections.<conn>.mobike = yes
 	IKEv2 always floats to port 4500 starting from the second exchange. Some
 	implementations don't like this behavior, hence it can be disabled.
 
+connections.<conn>.enable_ts_selector = no
+	Prefer child configs that cover the first proposed traffic selectors.
+
+	If a peer proposes multiple traffic selectors, the first ones may be those
+	of the packet that triggered the negotiation (RFC 7296, section 2.9). With
+	_yes_, a responder prefers child configs that cover them, so the CHILD_SA
+	can be used for that packet. With the default of _no_, only the overall
+	rating of all proposed traffic selectors is considered, so a child config
+	that matches a later traffic selector exactly may get selected, even if it
+	doesn't cover the packet.
+
+	If enabled, child configs with a matching security label are also ignored if
+	none of their traffic selectors match.
+
+	Apart from that, this has no effect if the peer only proposes a single
+	traffic selector for each side (e.g. for IKEv1), or if there is only one
+	matching child config.
+
 connections.<conn>.dpd_delay = 0s
 	Interval of liveness checks (DPD).
 
