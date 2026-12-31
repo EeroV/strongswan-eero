@@ -256,6 +256,7 @@ struct stroke_msg_t {
 			int mode;
 			int mobike;
 			int aggressive;
+			int enable_ts_selector;
 			int pushmode;
 			int force_encap;
 			int fragmentation;

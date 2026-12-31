@@ -634,7 +634,8 @@ static peer_cfg_t *build_peer_cfg(private_stroke_config_t *this,
 		.keyingtries = msg->add_conn.rekey.tries,
 		.options = (msg->add_conn.mobike ? 0 : OPT_NO_MOBIKE) |
 				   (msg->add_conn.aggressive ? OPT_IKEV1_AGGRESSIVE : 0) |
-				   (msg->add_conn.pushmode ? OPT_IKEV1_PUSH_MODE : 0),
+				   (msg->add_conn.pushmode ? OPT_IKEV1_PUSH_MODE : 0) |
+				   (msg->add_conn.enable_ts_selector ? OPT_TS_SELECTOR : 0),
 		.dpd = msg->add_conn.dpd.delay,
 		.dpd_timeout = msg->add_conn.dpd.timeout,
 	};
