@@ -286,7 +286,7 @@ START_TEST(test_packet_ts)
 	enabled = _i < 2 * count;
 	other_src = (_i / count) % 2;
 	i = _i % count;
-	conf.responder.options = enabled ? OPT_TS_SELECTOR : 0;
+	conf.responder.options = enabled ? OPT_PREFER_FIRST_TS : 0;
 
 	exchange_test_helper->establish_sa(exchange_test_helper,
 									   &a, &b, &conf);
@@ -379,7 +379,7 @@ START_TEST(test_packet_ts_multiple)
 {
 	exchange_test_sa_conf_t conf = {
 		.responder = {
-			.options = OPT_TS_SELECTOR,
+			.options = OPT_PREFER_FIRST_TS,
 		},
 	};
 	child_init_args_t args = {};

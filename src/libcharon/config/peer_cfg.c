@@ -487,7 +487,7 @@ METHOD(peer_cfg_t, select_child_cfg, child_cfg_t*,
 	 * SA is useless for the packet if that's not covered, while the source
 	 * address might change (e.g. to the assigned virtual IP).
 	 * If this isn't enabled, only the rating of all the TS is considered */
-	enabled = has_option(this, OPT_TS_SELECTOR);
+	enabled = has_option(this, OPT_PREFER_FIRST_TS);
 	my_multiple = my_ts->get_count(my_ts) > 1;
 	other_multiple = other_ts->get_count(other_ts) > 1;
 

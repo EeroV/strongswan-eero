@@ -143,7 +143,7 @@ connections.<conn>.mobike = yes
 	IKEv2 always floats to port 4500 starting from the second exchange. Some
 	implementations don't like this behavior, hence it can be disabled.
 
-connections.<conn>.enable_ts_selector = no
+connections.<conn>.prefer_first_ts = no
 	Prefer child configs that cover the first proposed traffic selectors.
 
 	If a peer proposes multiple traffic selectors, the first ones may be those

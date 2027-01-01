@@ -389,7 +389,7 @@ static void log_peer_data(peer_data_t *data)
 	DBG2(DBG_CFG, "  mobike = %u", !has_opt(data, OPT_NO_MOBIKE));
 	DBG2(DBG_CFG, "  aggressive = %u", has_opt(data, OPT_IKEV1_AGGRESSIVE));
 	DBG2(DBG_CFG, "  pull = %u", !has_opt(data, OPT_IKEV1_PUSH_MODE));
-	DBG2(DBG_CFG, "  enable_ts_selector = %u", has_opt(data, OPT_TS_SELECTOR));
+	DBG2(DBG_CFG, "  prefer_first_ts = %u", has_opt(data, OPT_PREFER_FIRST_TS));
 	DBG2(DBG_CFG, "  dscp = 0x%.2x", data->dscp);
 	DBG2(DBG_CFG, "  encap = %u", data->encap);
 	DBG2(DBG_CFG, "  dpd_delay = %llu", data->dpd_delay);
@@ -830,12 +830,12 @@ CALLBACK(parse_opt_ppk_req, bool,
 }
 
 /**
- * Parse OPT_TS_SELECTOR option
+ * Parse OPT_PREFER_FIRST_TS option
  */
-CALLBACK(parse_opt_ts_selector, bool,
+CALLBACK(parse_opt_prefer_first_ts, bool,
 	peer_cfg_option_t *out, chunk_t v)
 {
-	return parse_peer_option(out, OPT_TS_SELECTOR, v, TRUE);
+	return parse_peer_option(out, OPT_PREFER_FIRST_TS, v, TRUE);
 }
 
 /**
@@ -1734,8 +1734,8 @@ CALLBACK(peer_kv, bool,
 		VICI_RULE_CUSTOM("dscp", &peer->dscp, parse_dscp),
 		VICI_RULE_BOOL("encap", &peer->encap),
 		VICI_RULE_CUSTOM("mobike", &peer->options, parse_opt_mobike),
-		VICI_RULE_CUSTOM("enable_ts_selector", &peer->options,
-						 parse_opt_ts_selector),
+		VICI_RULE_CUSTOM("prefer_first_ts", &peer->options,
+						 parse_opt_prefer_first_ts),
 		VICI_RULE_TIME("dpd_delay", &peer->dpd_delay),
 		VICI_RULE_TIME("dpd_timeout", &peer->dpd_timeout),
 		VICI_RULE_CUSTOM("fragmentation", &peer->fragmentation, parse_frag),

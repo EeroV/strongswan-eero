@@ -389,24 +389,6 @@ identity during EAP authentication. The special value
 uses the EAP Identity method to ask the client for an EAP identity. If not
 defined, the IKEv2 identity will be used as EAP identity.
 .TP
-.BR enable_ts_selector " = yes | " no
-whether to prefer the conn that covers the first traffic selectors proposed by
-the peer if there are several conns for the same peer. The first ones may be
-those of the packet that triggered the negotiation (RFC 7296, section 2.9), so
-the established CHILD_SA can be used for that packet. With the default of
-.BR no ,
-only the overall rating of all proposed traffic selectors is considered, so a
-conn that matches a later traffic selector exactly may get selected, even if it
-doesn't cover the packet. If enabled, conns with a matching security label are
-also ignored if none of their traffic selectors match. Only relevant locally,
-for the responder of an IKEv2 negotiation.
-
-All conns for the same peer have to use the same value (e.g. set it in
-.BR "conn %default" ).
-Conns with different values can't share an IKE_SA, so the peer might only be
-able to use the traffic selectors of one of them and the negotiation of the
-others fails.
-.TP
 .BR esp " = <cipher suites>"
 comma-separated list of ESP encryption/authentication algorithms to be used
 for the connection, e.g.
@@ -1094,6 +1076,24 @@ and
 (the default).
 Push mode is currently not supported with IKEv2.
 The setting must be the same on both sides.
+.TP
+.BR prefer_first_ts " = yes | " no
+whether to prefer the conn that covers the first traffic selectors proposed by
+the peer if there are several conns for the same peer. The first ones may be
+those of the packet that triggered the negotiation (RFC 7296, section 2.9), so
+the established CHILD_SA can be used for that packet. With the default of
+.BR no ,
+only the overall rating of all proposed traffic selectors is considered, so a
+conn that matches a later traffic selector exactly may get selected, even if it
+doesn't cover the packet. If enabled, conns with a matching security label are
+also ignored if none of their traffic selectors match. Only relevant locally,
+for the responder of an IKEv2 negotiation.
+
+All conns for the same peer have to use the same value (e.g. set it in
+.BR "conn %default" ).
+Conns with different values can't share an IKE_SA, so the peer might only be
+able to use the traffic selectors of one of them and the negotiation of the
+others fails.
 .TP
 .BR reauth " = " yes " | no"
 whether rekeying of an IKE_SA should also reauthenticate the peer. In IKEv1,

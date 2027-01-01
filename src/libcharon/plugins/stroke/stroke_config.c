@@ -635,7 +635,7 @@ static peer_cfg_t *build_peer_cfg(private_stroke_config_t *this,
 		.options = (msg->add_conn.mobike ? 0 : OPT_NO_MOBIKE) |
 				   (msg->add_conn.aggressive ? OPT_IKEV1_AGGRESSIVE : 0) |
 				   (msg->add_conn.pushmode ? OPT_IKEV1_PUSH_MODE : 0) |
-				   (msg->add_conn.enable_ts_selector ? OPT_TS_SELECTOR : 0),
+				   (msg->add_conn.prefer_first_ts ? OPT_PREFER_FIRST_TS : 0),
 		.dpd = msg->add_conn.dpd.delay,
 		.dpd_timeout = msg->add_conn.dpd.timeout,
 	};
@@ -1151,17 +1151,17 @@ static bool auth_cfgs_equal(peer_cfg_t *a, peer_cfg_t *b, bool local)
 
 /**
  * Check if two peer configs are for the same peer but use a different value for
- * enable_ts_selector, which prevents merging them.
+ * prefer_first_ts, which prevents merging them.
  */
-static bool ts_selector_differs(peer_cfg_t *a, peer_cfg_t *b)
+static bool prefer_first_ts_differs(peer_cfg_t *a, peer_cfg_t *b)
 {
 	ike_cfg_t *ike_a, *ike_b;
 
 	ike_a = a->get_ike_cfg(a);
 	ike_b = b->get_ike_cfg(b);
 
-	return a->has_option(a, OPT_TS_SELECTOR) !=
-				b->has_option(b, OPT_TS_SELECTOR) &&
+	return a->has_option(a, OPT_PREFER_FIRST_TS) !=
+				b->has_option(b, OPT_PREFER_FIRST_TS) &&
 		   ike_a->equals(ike_a, ike_b) &&
 		   auth_cfgs_equal(a, b, TRUE) &&
 		   auth_cfgs_equal(a, b, FALSE);
@@ -1203,7 +1203,7 @@ METHOD(stroke_config_t, add, void,
 				 peer_cfg->get_name(peer_cfg));
 			break;
 		}
-		if (!differs && ts_selector_differs(existing, peer_cfg))
+		if (!differs && prefer_first_ts_differs(existing, peer_cfg))
 		{
 			differs = existing->get_ref(existing);
 		}
@@ -1212,7 +1212,7 @@ METHOD(stroke_config_t, add, void,
 
 	if (differs && !use_existing)
 	{
-		DBG1(DBG_CFG, "enable_ts_selector of '%s' and '%s' differs, they can't "
+		DBG1(DBG_CFG, "prefer_first_ts of '%s' and '%s' differs, they can't "
 			 "share an IKE_SA and the peer might only be able to use one of "
 			 "them", msg->add_conn.name, differs->get_name(differs));
 	}

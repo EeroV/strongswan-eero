@@ -234,8 +234,8 @@ static struct {
 	char *local;
 	char *remote;
 	char *label;
-	/** name of the expected config if OPT_TS_SELECTOR is enabled, NULL if none
-	 * should get selected */
+	/** name of the expected config if OPT_PREFER_FIRST_TS is enabled, NULL if
+	 * none should get selected */
 	char *expected;
 	/** the same if it's disabled, i.e. if only the rating of all TS counts */
 	char *disabled;
@@ -491,7 +491,7 @@ START_TEST(test_select_child_cfg)
 
 	for (reverse = 0; reverse < (select_data[_i].ordered ? 1 : 2); reverse++)
 	{
-		peer_cfg = create_peer_cfg(enabled ? OPT_TS_SELECTOR : 0);
+		peer_cfg = create_peer_cfg(enabled ? OPT_PREFER_FIRST_TS : 0);
 		for (i = 0; i < count; i++)
 		{
 			add_select_cfg(peer_cfg, _i, reverse ? count - 1 - i : i);
@@ -518,16 +518,16 @@ START_TEST(test_select_child_cfg)
 }
 END_TEST
 
-START_TEST(test_ts_selector_option)
+START_TEST(test_prefer_first_ts_option)
 {
 	peer_cfg_t *enabled, *disabled, *other;
 
-	enabled = create_peer_cfg(OPT_TS_SELECTOR);
+	enabled = create_peer_cfg(OPT_PREFER_FIRST_TS);
 	disabled = create_peer_cfg(0);
-	other = create_peer_cfg(OPT_TS_SELECTOR);
+	other = create_peer_cfg(OPT_PREFER_FIRST_TS);
 
-	ck_assert(enabled->has_option(enabled, OPT_TS_SELECTOR));
-	ck_assert(!disabled->has_option(disabled, OPT_TS_SELECTOR));
+	ck_assert(enabled->has_option(enabled, OPT_PREFER_FIRST_TS));
+	ck_assert(!disabled->has_option(disabled, OPT_PREFER_FIRST_TS));
 	/* child configs must not get merged if the option is different */
 	ck_assert(!enabled->equals(enabled, disabled));
 	ck_assert(enabled->equals(enabled, other));
@@ -556,7 +556,7 @@ Suite *peer_cfg_suite_create()
 
 	tc = tcase_create("select_child_cfg");
 	tcase_add_loop_test(tc, test_select_child_cfg, 0, 2 * countof(select_data));
-	tcase_add_test(tc, test_ts_selector_option);
+	tcase_add_test(tc, test_prefer_first_ts_option);
 	suite_add_tcase(s, tc);
 
 	return s;

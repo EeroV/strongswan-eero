@@ -418,7 +418,7 @@ enum peer_cfg_option_t {
 
 	/** Prefer child configs that cover the first proposed traffic selectors,
 	 * i.e. those of the packet that triggered the negotiation */
-	OPT_TS_SELECTOR = (1<<4),
+	OPT_PREFER_FIRST_TS = (1<<4),
 };
 
 /**

@@ -147,7 +147,7 @@ struct starter_conn {
 		uint32_t       tfc;
 		bool            install_policy;
 		bool            aggressive;
-		bool            enable_ts_selector;
+		bool            prefer_first_ts;
 		starter_end_t   left, right;
 
 		unsigned long   id;
