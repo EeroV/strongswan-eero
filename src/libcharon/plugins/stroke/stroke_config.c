@@ -1122,11 +1122,56 @@ static child_cfg_t *build_child_cfg(private_stroke_config_t *this,
 	return child_cfg;
 }
 
+/**
+ * Check if the local or remote authentication configs of two peer configs equal
+ */
+static bool auth_cfgs_equal(peer_cfg_t *a, peer_cfg_t *b, bool local)
+{
+	enumerator_t *enum_a, *enum_b;
+	auth_cfg_t *auth_a, *auth_b;
+	bool more_a, more_b, equal = TRUE;
+
+	enum_a = a->create_auth_cfg_enumerator(a, local);
+	enum_b = b->create_auth_cfg_enumerator(b, local);
+	do
+	{
+		more_a = enum_a->enumerate(enum_a, &auth_a);
+		more_b = enum_b->enumerate(enum_b, &auth_b);
+		if (more_a != more_b ||
+			(more_a && !auth_a->equals(auth_a, auth_b)))
+		{
+			equal = FALSE;
+		}
+	}
+	while (equal && more_a);
+	enum_a->destroy(enum_a);
+	enum_b->destroy(enum_b);
+	return equal;
+}
+
+/**
+ * Check if two peer configs are for the same peer but use a different value for
+ * enable_ts_selector, which prevents merging them.
+ */
+static bool ts_selector_differs(peer_cfg_t *a, peer_cfg_t *b)
+{
+	ike_cfg_t *ike_a, *ike_b;
+
+	ike_a = a->get_ike_cfg(a);
+	ike_b = b->get_ike_cfg(b);
+
+	return a->has_option(a, OPT_TS_SELECTOR) !=
+				b->has_option(b, OPT_TS_SELECTOR) &&
+		   ike_a->equals(ike_a, ike_b) &&
+		   auth_cfgs_equal(a, b, TRUE) &&
+		   auth_cfgs_equal(a, b, FALSE);
+}
+
 METHOD(stroke_config_t, add, void,
 	private_stroke_config_t *this, stroke_msg_t *msg)
 {
 	ike_cfg_t *ike_cfg, *existing_ike;
-	peer_cfg_t *peer_cfg, *existing;
+	peer_cfg_t *peer_cfg, *existing, *differs = NULL;
 	child_cfg_t *child_cfg;
 	enumerator_t *enumerator;
 	bool use_existing = FALSE;
@@ -1158,8 +1203,20 @@ METHOD(stroke_config_t, add, void,
 				 peer_cfg->get_name(peer_cfg));
 			break;
 		}
+		if (!differs && ts_selector_differs(existing, peer_cfg))
+		{
+			differs = existing->get_ref(existing);
+		}
 	}
 	enumerator->destroy(enumerator);
+
+	if (differs && !use_existing)
+	{
+		DBG1(DBG_CFG, "enable_ts_selector of '%s' and '%s' differs, they can't "
+			 "share an IKE_SA and the peer might only be able to use one of "
+			 "them", msg->add_conn.name, differs->get_name(differs));
+	}
+	DESTROY_IF(differs);
 
 	child_cfg = build_child_cfg(this, msg);
 	if (!child_cfg)
